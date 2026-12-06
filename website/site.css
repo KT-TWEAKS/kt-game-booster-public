@@ -8,6 +8,7 @@ button,input{font:inherit}
 :focus-visible{outline:2px solid #dccefa;outline-offset:4px}
 ::selection{background:#d7c2fa;color:#14101d}
 img{display:block;max-width:100%;height:auto}
+.icon-sprite{position:absolute;width:0;height:0;overflow:hidden}
 svg.ico{width:1.125em;height:1.125em;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:-.15em}
 .wrap{width:min(var(--max),calc(100% - 64px));margin-inline:auto}
 .skip{position:fixed;z-index:5;top:.5rem;left:.6rem;transform:translateY(-160%);padding:.55rem .85rem;color:#130e1b;background:#e2d3fd;border-radius:7px}
