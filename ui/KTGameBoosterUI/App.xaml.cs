@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Windows;
 
 namespace KTGameBooster
@@ -42,7 +43,13 @@ namespace KTGameBooster
                 args.Handled = true;
             };
 
-            ExtractEngine();
+            if (!LoadEmbeddedEngine())
+            {
+                MessageBox.Show("Não foi possível verificar e carregar o motor do Game Booster. Nenhuma otimização foi aplicada. Consulte kt-ui.log.",
+                    "KT Game Booster", MessageBoxButton.OK, MessageBoxImage.Error);
+                Shutdown(1);
+                return;
+            }
             ExtractBundledData();
 
             var window = new MainWindow();
@@ -50,44 +57,24 @@ namespace KTGameBooster
             window.Show();
         }
 
-        private static void ExtractEngine()
+        private static bool LoadEmbeddedEngine()
         {
             try
             {
-                string dst = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ktengine.dll");
+                string path = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ktengine.dll"));
                 var asm = Assembly.GetExecutingAssembly();
-                using (var s = asm.GetManifestResourceStream("KTGameBooster.Engine.ktengine.dll"))
+                using (var resource = asm.GetManifestResourceStream("KTGameBooster.Engine.ktengine.dll"))
+                using (var verified = EmbeddedEngineFile.OpenVerified(path, resource))
                 {
-                    if (s == null) throw new InvalidOperationException("Motor incorporado não encontrado.");
-                    byte[] embedded;
-                    using (var ms = new MemoryStream())
-                    {
-                        s.CopyTo(ms);
-                        embedded = ms.ToArray();
-                    }
-
-                    bool current = false;
-                    if (File.Exists(dst))
-                    {
-                        var disk = File.ReadAllBytes(dst);
-                        if (disk.Length == embedded.Length)
-                        {
-                            current = true;
-                            for (int i = 0; i < disk.Length; i++)
-                            {
-                                if (disk[i] != embedded[i]) { current = false; break; }
-                            }
-                        }
-                    }
-
-                    if (!current)
-                    {
-                        string temp = dst + ".update";
-                        File.WriteAllBytes(temp, embedded);
-                        File.Copy(temp, dst, true);
-                        File.Delete(temp);
-                    }
+                    // Keep the verified file open without write/delete sharing until
+                    // Windows pins this exact module. Resolve dependencies locally or
+                    // in System32 instead of consulting the working directory/PATH.
+                    const uint SearchDllLoadDir = 0x00000100;
+                    const uint SearchSystem32 = 0x00000800;
+                    if (LoadLibraryExW(path, IntPtr.Zero, SearchDllLoadDir | SearchSystem32) == IntPtr.Zero)
+                        throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
                 }
+                return true;
             }
             catch (Exception ex)
             {
@@ -95,11 +82,15 @@ namespace KTGameBooster
                 {
                     File.AppendAllText(
                         Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "kt-ui.log"),
-                        $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] ENGINE EXTRACTION\n{ex}\n\n");
+                        $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] ENGINE VERIFICATION\n{ex}\n\n");
                 }
                 catch { }
+                return false;
             }
         }
+
+        [DllImport("kernel32.dll", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr LoadLibraryExW(string filename, IntPtr file, uint flags);
 
         private static void ExtractBundledData()
         {

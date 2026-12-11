@@ -81,9 +81,25 @@ internal static class UpdaterChecks
         UpdateService.ReplaceApplication(candidate, installed,
             () => Assert(File.ReadAllText(installed) == "new build", "Candidate was not installed before launch"));
         Assert(File.ReadAllText(installed) == "new build", "Replacement did not complete");
-        Assert(!Directory.GetFiles(root, "*.previous-*").Any(), "Successful replacement left behind backups");
+        Assert(File.ReadAllText(installed + ".previous") == "old build", "Manual rollback backup was not kept");
         Assert(File.ReadAllText(config) == "existing settings" && File.ReadAllText(profile) == "existing profile",
             "Replacement changed user configuration");
+
+        string engine = Path.Combine(root, "embedded-engine.dll");
+        var sample = Encoding.UTF8.GetBytes("inert embedded fixture");
+        File.WriteAllText(engine, "prior fixture");
+        using (var source = new MemoryStream(sample))
+        using (var verified = EmbeddedEngineFile.OpenVerified(engine, source))
+        {
+            Assert(verified.Length == sample.Length, "Engine handle is not the verified file");
+            Expect<IOException>(() => { using (File.OpenWrite(engine)) { } });
+        }
+        Assert(File.ReadAllBytes(engine).SequenceEqual(sample), "Embedded engine was not replaced");
+        using (var source = new MemoryStream(sample))
+        using (var verified = EmbeddedEngineFile.OpenVerified(engine, source))
+            Assert(verified.ReadByte() == sample[0], "Already matching engine cannot be opened");
+        Expect<InvalidDataException>(() => EmbeddedEngineFile.OpenVerified(engine, null));
+        Assert(!Directory.GetFiles(root, "*.engine-*").Any(), "Engine extraction left a staging file");
 
         if (!string.IsNullOrEmpty(packageDir))
         {

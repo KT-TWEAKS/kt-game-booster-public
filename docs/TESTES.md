@@ -155,7 +155,9 @@ pacote. O teste compara o SHA-256 do ZIP com o arquivo oficial de verificação
 e confirma que o executável dentro do ZIP tem o mesmo hash do EXE avulso.
 Os testes isolados usam arquivos temporários inertes para verificar os
 limites de leitura, o formato do checksum, o rollback quando não é possível
-iniciar a nova versão e a preservação de `gamemode.toml` e `profiles/`.
+iniciar a nova versão, o backup manual `.previous` e a preservação de
+`gamemode.toml` e `profiles/`. O teste do motor incorporado usa somente arquivos
+inertes para checar a substituição e o bloqueio de escrita durante a leitura.
 
 O atualizador do canal `v1.0-relaunch` aceita somente o ZIP oficial com
 `KTGameBooster.exe` e valida o hash novamente antes de substituir o aplicativo.

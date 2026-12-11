@@ -12,6 +12,7 @@
     <Reference Include="System.IO.Compression" />
     <Reference Include="System.Web.Extensions" />
     <Compile Include="UpdaterChecks.cs" />
+    <Compile Include="..\..\ui\KTGameBoosterUI\EmbeddedEngineFile.cs" Link="EmbeddedEngineFile.cs" />
     <Compile Include="..\..\ui\KTGameBoosterUI\UpdateService.cs" Link="UpdateService.cs" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
