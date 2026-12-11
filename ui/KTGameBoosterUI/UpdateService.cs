@@ -37,30 +37,8 @@ namespace KTGameBooster
         {
             try
             {
-                bool useCli = false;
-                string[] tags = new string[0];
-                GitHubRelease[] apiReleases = null;
-                try
-                {
-                    var version = RunGitHub("--version");
-                    var list = version.ExitCode == 0
-                        ? RunGitHub("release", "list", "--repo", Repository, "--limit", "50",
-                            "--exclude-drafts", "--json", "tagName", "--jq", ".[].tagName")
-                        : null;
-                    if (list != null && list.ExitCode == 0)
-                    {
-                        useCli = true;
-                        tags = list.StdOut.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
-                            .Select(x => x.Trim()).ToArray();
-                    }
-                }
-                catch { }
-
-                if (!useCli)
-                {
-                    apiReleases = GetApiReleases();
-                    tags = apiReleases.Where(x => !x.draft).Select(x => x.tag_name).ToArray();
-                }
+                var releases = GetApiReleases().Where(x => x != null && !x.draft).ToArray();
+                var tags = releases.Select(x => x.tag_name);
                 int currentRevision = ParseRevision(CurrentTag);
                 string newestTag = tags
                     .Where(x => ParseRevision(x) >= 0)
@@ -80,19 +58,9 @@ namespace KTGameBooster
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     "KTGameBooster", "Updates", newestTag);
                 Directory.CreateDirectory(updateDir);
-                if (useCli)
-                {
-                    var download = RunGitHub("release", "download", newestTag, "--repo", Repository,
-                        "--pattern", ZipName, "--pattern", ShaName, "--dir", updateDir, "--clobber");
-                    if (download.ExitCode != 0)
-                        return Failure("Nova versão encontrada, mas o download privado falhou: " + Clean(download.StdErr));
-                }
-                else
-                {
-                    var release = apiReleases.First(x => newestTag.Equals(x.tag_name, StringComparison.OrdinalIgnoreCase));
-                    DownloadApiAsset(release, ZipName, Path.Combine(updateDir, ZipName));
-                    DownloadApiAsset(release, ShaName, Path.Combine(updateDir, ShaName));
-                }
+                var release = releases.First(x => newestTag.Equals(x.tag_name, StringComparison.OrdinalIgnoreCase));
+                DownloadApiAsset(release, ZipName, Path.Combine(updateDir, ZipName));
+                DownloadApiAsset(release, ShaName, Path.Combine(updateDir, ShaName));
 
                 string zip = Path.Combine(updateDir, ZipName);
                 string shaFile = Path.Combine(updateDir, ShaName);
@@ -121,7 +89,7 @@ namespace KTGameBooster
             }
             catch (WebException)
             {
-                return AuthResult("Auto-update ligado · privado: use gh auth login; público: funciona sem login");
+                return Failure("Não foi possível consultar a atualização no GitHub. Tente novamente mais tarde.");
             }
             catch (Exception ex)
             {
@@ -139,13 +107,12 @@ namespace KTGameBooster
         private sealed class GitHubAsset
         {
             public string name { get; set; }
-            public string browser_download_url { get; set; }
             public long size { get; set; }
         }
 
         private static GitHubRelease[] GetApiReleases()
         {
-            using (var client = CreateGitHubClient())
+            using (var client = CreateGitHubClient(authenticateApi: true))
             {
                 string json = client.DownloadString("https://api.github.com/repos/" + Repository + "/releases?per_page=50");
                 return new JavaScriptSerializer().Deserialize<GitHubRelease[]>(json) ?? new GitHubRelease[0];
@@ -156,22 +123,27 @@ namespace KTGameBooster
         {
             var asset = (release.assets ?? new GitHubAsset[0])
                 .FirstOrDefault(x => name.Equals(x.name, StringComparison.OrdinalIgnoreCase));
-            if (asset == null || string.IsNullOrWhiteSpace(asset.browser_download_url))
+            if (asset == null)
                 throw new InvalidDataException("Asset ausente na release: " + name);
-            using (var client = CreateGitHubClient()) client.DownloadFile(asset.browser_download_url, destination);
+            var download = new Uri("https://github.com/" + Repository + "/releases/download/" +
+                Uri.EscapeDataString(release.tag_name) + "/" + Uri.EscapeDataString(asset.name));
+            using (var client = CreateGitHubClient(authenticateApi: false)) client.DownloadFile(download, destination);
             if (!File.Exists(destination) || new FileInfo(destination).Length <= 0 ||
                 (asset.size > 0 && new FileInfo(destination).Length != asset.size))
                 throw new InvalidDataException("Tamanho inválido para o asset: " + name);
         }
 
-        private static WebClient CreateGitHubClient()
+        private static WebClient CreateGitHubClient(bool authenticateApi)
         {
             var client = new WebClient();
             client.Headers[HttpRequestHeader.UserAgent] = "KTGameBooster/1.0";
             client.Headers[HttpRequestHeader.Accept] = "application/vnd.github+json";
-            string token = Environment.GetEnvironmentVariable("GH_TOKEN");
-            if (string.IsNullOrWhiteSpace(token)) token = Environment.GetEnvironmentVariable("GITHUB_TOKEN");
-            if (!string.IsNullOrWhiteSpace(token)) client.Headers[HttpRequestHeader.Authorization] = "Bearer " + token.Trim();
+            if (authenticateApi)
+            {
+                string token = Environment.GetEnvironmentVariable("GH_TOKEN");
+                if (string.IsNullOrWhiteSpace(token)) token = Environment.GetEnvironmentVariable("GITHUB_TOKEN");
+                if (!string.IsNullOrWhiteSpace(token)) client.Headers[HttpRequestHeader.Authorization] = "Bearer " + token.Trim();
+            }
             return client;
         }
 
@@ -303,35 +275,6 @@ namespace KTGameBooster
                 return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "");
         }
 
-        private sealed class CommandResult
-        {
-            public int ExitCode;
-            public string StdOut;
-            public string StdErr;
-        }
-
-        private static CommandResult RunGitHub(params string[] args)
-        {
-            var psi = new ProcessStartInfo
-            {
-                FileName = "gh",
-                Arguments = JoinArguments(args),
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                StandardOutputEncoding = Encoding.UTF8,
-                StandardErrorEncoding = Encoding.UTF8
-            };
-            using (var process = Process.Start(psi))
-            {
-                string stdout = process.StandardOutput.ReadToEnd();
-                string stderr = process.StandardError.ReadToEnd();
-                process.WaitForExit(30000);
-                return new CommandResult { ExitCode = process.ExitCode, StdOut = stdout, StdErr = stderr };
-            }
-        }
-
         private static string JoinArguments(params string[] args) => string.Join(" ", args.Select(Quote));
 
         private static string Quote(string value)
@@ -354,9 +297,7 @@ namespace KTGameBooster
             result.Append('\\', slashes * 2).Append('"');
             return result.ToString();
         }
-        private static string Clean(string value) => string.IsNullOrWhiteSpace(value) ? "erro desconhecido" : value.Trim().Replace(Environment.NewLine, " ");
         private static UpdateCheckResult Failure(string message) => new UpdateCheckResult { Message = message };
-        private static UpdateCheckResult AuthResult(string message) => new UpdateCheckResult { AuthenticationRequired = true, Message = message };
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern bool MoveFileEx(string existing, string destination, int flags);
