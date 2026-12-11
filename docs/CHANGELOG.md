@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## [1.0.12] — 2026-12-11
+
+- Atualizador HTTPS com limites e checagem de SHA-256; mesmos nomes de asset e canal de atualização.
+- Instalação atômica do EXE, rollback imediato se não for possível iniciar e backup manual, sem sobrescrever configurações/perfis.
+- Verificação do motor incorporado e recuperação conservadora do journal.
+- Testes da versão Windows, dos pacotes, do carregamento verificado e do rollback no CI.
+
+[Notas completas da versão 1.0.12](RELEASE-1.0.12.md)
+
 ## [1.0] — 2026-10-24
 
 Primeira versão pública do KT Game Booster.

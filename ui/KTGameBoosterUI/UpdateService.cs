@@ -25,7 +25,7 @@ namespace KTGameBooster
     internal static class UpdateService
     {
         internal const string Repository = "KT-TWEAKS/kt-game-booster-public";
-        internal const string CurrentTag = "v1.0-relaunch.5";
+        internal const string CurrentTag = "v1.0-relaunch.12";
         internal const string ProductVersion = "1.0";
         internal static readonly string ZipName = "KTGameBooster-v" + ProductVersion + "-win-x64.zip";
         internal static readonly string ShaName = ZipName + ".sha256";

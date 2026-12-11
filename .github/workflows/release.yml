@@ -23,25 +23,17 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Validar tag e injetar CurrentTag
+      - name: Validar tag real, versão do código e notas
         shell: pwsh
         env:
           TAG: ${{ github.ref_name }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $tag = $env:TAG
-          if ($tag -notmatch '^v1\.0-relaunch\.\d+$') {
-            throw "Tag fora do esquema do canal de atualização: $tag"
-          }
-          $path = 'ui/KTGameBoosterUI/UpdateService.cs'
-          $content = Get-Content -LiteralPath $path -Raw
-          $pattern = 'internal const string CurrentTag = "v1\.0-relaunch\.\d+";'
-          if (-not ($content -match $pattern)) {
-            throw 'Linha CurrentTag não encontrada em UpdateService.cs.'
-          }
-          $content = $content -replace $pattern, ('internal const string CurrentTag = "' + $tag + '";')
-          [System.IO.File]::WriteAllText((Join-Path $PWD $path), $content)
-          Write-Host "CurrentTag injetado: $tag"
+          if ($env:GITHUB_REF_TYPE -ne 'tag') { throw 'O workflow de release exige uma tag oficial existente.' }
+          . ./scripts/release-info.ps1
+          $info = Get-KtReleaseInfo -ExpectedTag $env:TAG
+          if (-not (Test-Path -LiteralPath $info.NotesPath)) { throw "Notas não encontradas: $($info.NotesPath)" }
+          Write-Host "Tag e metadados conferidos: $($info.Tag) / $($info.FileVersion)."
 
       - name: Compilar release x64
         shell: cmd
@@ -59,6 +51,12 @@ jobs:
         shell: pwsh
         run: ./scripts/package-installer.ps1 -Version 1.0 -SkipPackage
 
+      - name: Verificar atualizador, versão e SHA-256 antes do draft
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: ./scripts/test-release.ps1 -ExpectedTag $env:TAG
+
       - name: Guardar pacotes da execução
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -73,16 +71,17 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Publicar draft prerelease
+      - name: Criar rascunho de pré-release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $tag = $env:TAG
+          . ./scripts/release-info.ps1
+          $info = Get-KtReleaseInfo -ExpectedTag $env:TAG
           gh release create `
-            $tag `
+            $info.Tag `
             "dist/KTGameBooster-v1.0-win-x64.zip" `
             "dist/KTGameBooster-v1.0-win-x64.zip.sha256" `
             "dist/KTGameBooster-v1.0-win-x64.exe" `
@@ -90,6 +89,7 @@ jobs:
             "dist/KTGameBooster-v1.0-Setup.exe" `
             "dist/KTGameBooster-v1.0-Setup.exe.sha256" `
             --repo ${{ github.repository }} `
-            --draft --prerelease `
-            --title "KT Game Booster $tag" `
-            --notes "Build oficial do canal v1.0-relaunch em EXE único: o executável carrega motor, config e perfis embutidos e se auto-configura na primeira execução. ZIP e EXE direto com SHA-256 publicados; o auto-update do app valida o hash antes de aplicar. Desmarque o rascunho (draft) para publicar aos usuários."
+            --verify-tag --draft --prerelease `
+            --title "KT Game Booster $($info.DisplayVersion)" `
+            --notes-file $info.NotesPath
+          if ($LASTEXITCODE -ne 0) { throw "Falha ao criar rascunho: $LASTEXITCODE." }

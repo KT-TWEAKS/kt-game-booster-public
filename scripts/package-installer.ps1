@@ -30,7 +30,12 @@ New-Item -ItemType Directory -Path $distDir -Force | Out-Null
 $installerPath = Join-Path $distDir "KTGameBooster-v$Version-Setup.exe"
 $hashPath = "$installerPath.sha256"
 $scriptPath = Join-Path $repoRoot 'installer\KTGameBooster.nsi'
-$versionParts = $Version -split '[^0-9]+' | Where-Object { $_ -ne '' }
+$displayVersion = $Version
+if ($Version -ceq '1.0') {
+    . (Join-Path $PSScriptRoot 'release-info.ps1')
+    $displayVersion = (Get-KtReleaseInfo).DisplayVersion
+}
+$versionParts = $displayVersion -split '[^0-9]+' | Where-Object { $_ -ne '' }
 if ($versionParts.Count -eq 0 -or $versionParts.Count -gt 4) {
     throw 'A versão do instalador deve ter entre um e quatro componentes numéricos (ex.: 1.0.1).'
 }
@@ -38,7 +43,7 @@ $fileVersion = (($versionParts + @('0','0','0','0'))[0..3] -join '.')
 
 Push-Location $repoRoot
 try {
-    & $compiler /V2 "/DAPP_VERSION=$Version" "/DAPP_FILE_VERSION=$fileVersion" "/DOUTPUT_FILE=$installerPath" $scriptPath
+    & $compiler /V2 "/DAPP_VERSION=$displayVersion" "/DAPP_FILE_VERSION=$fileVersion" "/DOUTPUT_FILE=$installerPath" $scriptPath
     if ($LASTEXITCODE -ne 0) { throw "Compilação do instalador falhou com código $LASTEXITCODE." }
 }
 finally {

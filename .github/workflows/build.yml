@@ -38,17 +38,6 @@ jobs:
         shell: pwsh
         run: ./scripts/package-release.ps1 -Version 1.0 -SkipBuild
 
-      - name: Testar validação e recuperação do atualizador
-        shell: pwsh
-        run: |
-          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-          $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
-          if (-not $msbuild) { throw 'MSBuild não encontrado para os testes do atualizador.' }
-          & $msbuild 'tests/updater/UpdaterChecks.csproj' /nologo /verbosity:minimal
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & './tests/updater/bin/UpdaterChecks.exe' (Join-Path $PWD 'dist')
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
       - name: Instalar compilador do instalador
         shell: pwsh
         run: choco install nsis --yes --no-progress
@@ -56,6 +45,10 @@ jobs:
       - name: Gerar instalador único e SHA-256
         shell: pwsh
         run: ./scripts/package-installer.ps1 -Version 1.0 -SkipPackage
+
+      - name: Verificar atualizador, versão e SHA-256 dos pacotes
+        shell: pwsh
+        run: ./scripts/test-release.ps1
 
       - name: Guardar pacotes da execução
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
