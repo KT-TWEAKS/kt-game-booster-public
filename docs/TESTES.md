@@ -147,3 +147,21 @@ O que conferir ao editar as listas (sem rodar o motor):
 - O ZIP contém apenas executável, engine, configuração, perfis, ícones e README.
 - A versão visível e os metadados do assembly são `1.0`/`1.0.0.0`.
 - A release é publicada no repositório público; o app atualiza anonimamente.
+
+## Atualização: validação e recuperação
+
+O CI roda `tests/updater/UpdaterChecks.csproj` no Windows depois de gerar o
+pacote. O teste compara o SHA-256 do ZIP com o arquivo oficial de verificação
+e confirma que o executável dentro do ZIP tem o mesmo hash do EXE avulso.
+Os testes isolados usam arquivos temporários inertes para verificar os
+limites de leitura, o formato do checksum, o rollback quando não é possível
+iniciar a nova versão e a preservação de `gamemode.toml` e `profiles/`.
+
+O atualizador do canal `v1.0-relaunch` aceita somente o ZIP oficial com
+`KTGameBooster.exe` e valida o hash novamente antes de substituir o aplicativo.
+Não considera o arquivo de journal ausente quando a consulta ao Windows falha
+por outro motivo, como acesso negado. Nesse caso, o motor não inicia novas
+otimizações até que a recuperação possa ser feita com segurança.
+
+Estes testes não simulam uma atualização completa entre duas versões em uma
+instalação Windows real nem validam uma assinatura Authenticode.

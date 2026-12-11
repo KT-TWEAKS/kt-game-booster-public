@@ -811,7 +811,17 @@ bool SessionSnapshot::RestoreAll() {
 }
 
 bool SessionSnapshot::RecoverPendingJournal() {
-    if (GetFileAttributesW(m_path.c_str()) == INVALID_FILE_ATTRIBUTES) return true;
+    const DWORD attrs = GetFileAttributesW(m_path.c_str());
+    if (attrs == INVALID_FILE_ATTRIBUTES) {
+        const DWORD error = GetLastError();
+        if (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND) return true;
+        Log(L"error", L"cannot determine whether a session journal exists (error %lu)", error);
+        return false;
+    }
+    if ((attrs & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) != 0) {
+        Log(L"error", L"session journal is not a regular local file; recovery blocked");
+        return false;
+    }
     if (!LoadJournal()) {
         Log(L"error", L"invalid session journal retained at %s", m_path.c_str());
         return false;
