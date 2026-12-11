@@ -111,6 +111,12 @@ internal static class UpdaterChecks
             string standalone = Path.Combine(packageDir, Path.GetFileNameWithoutExtension(UpdateService.ZipName) + ".exe");
             Assert(FileSha(standalone).Equals(FileSha(candidate), StringComparison.OrdinalIgnoreCase),
                 "ZIP does not carry the same standalone executable");
+            // Official CI-built module only, with the exact same dependency search
+            // and file sharing as WPF startup; do not call any optimization APIs.
+            string builtEngine = Path.GetFullPath(Path.Combine(packageDir, "..", "release", "ktengine.dll"));
+            using (var releaseResource = File.OpenRead(builtEngine))
+            using (var pinned = EmbeddedEngineFile.OpenVerified(builtEngine, releaseResource))
+                Assert(EmbeddedEngineFile.PinVerifiedModule(builtEngine) != IntPtr.Zero, "Built engine did not load");
         }
     }
 

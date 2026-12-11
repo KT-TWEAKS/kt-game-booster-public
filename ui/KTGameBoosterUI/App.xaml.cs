@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Windows;
 
 namespace KTGameBooster
@@ -66,13 +65,8 @@ namespace KTGameBooster
                 using (var resource = asm.GetManifestResourceStream("KTGameBooster.Engine.ktengine.dll"))
                 using (var verified = EmbeddedEngineFile.OpenVerified(path, resource))
                 {
-                    // Keep the verified file open without write/delete sharing until
-                    // Windows pins this exact module. Resolve dependencies locally or
-                    // in System32 instead of consulting the working directory/PATH.
-                    const uint SearchDllLoadDir = 0x00000100;
-                    const uint SearchSystem32 = 0x00000800;
-                    if (LoadLibraryExW(path, IntPtr.Zero, SearchDllLoadDir | SearchSystem32) == IntPtr.Zero)
-                        throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+                    // Hold the read lock while Windows pins this exact verified file.
+                    EmbeddedEngineFile.PinVerifiedModule(path);
                 }
                 return true;
             }
@@ -88,9 +82,6 @@ namespace KTGameBooster
                 return false;
             }
         }
-
-        [DllImport("kernel32.dll", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern IntPtr LoadLibraryExW(string filename, IntPtr file, uint flags);
 
         private static void ExtractBundledData()
         {

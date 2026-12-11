@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 
 namespace KTGameBooster
 {
@@ -38,6 +39,20 @@ namespace KTGameBooster
                 try { File.Delete(staged); } catch { }
             }
         }
+
+        internal static IntPtr PinVerifiedModule(string filename)
+        {
+            // The engine is statically linked with /MT and its only dependencies
+            // are Windows DLLs. The explicit path selects the engine itself; its
+            // dependencies may not fall back to the install folder or PATH.
+            const uint SearchSystem32 = 0x00000800;
+            IntPtr module = LoadLibraryExW(Path.GetFullPath(filename), IntPtr.Zero, SearchSystem32);
+            if (module == IntPtr.Zero) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+            return module;
+        }
+
+        [DllImport("kernel32.dll", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr LoadLibraryExW(string filename, IntPtr file, uint flags);
 
         private static FileStream Check(string path, byte[] expected)
         {
