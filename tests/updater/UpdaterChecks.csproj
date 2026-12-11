@@ -1,6 +1,7 @@
 <Project ToolsVersion="Current" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <PlatformTarget>x64</PlatformTarget>
     <AssemblyName>UpdaterChecks</AssemblyName>
     <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
     <LangVersion>8.0</LangVersion>
@@ -12,6 +13,7 @@
     <Reference Include="System.IO.Compression" />
     <Reference Include="System.Web.Extensions" />
     <Compile Include="UpdaterChecks.cs" />
+    <Compile Include="..\..\ui\KTGameBoosterUI\EmbeddedEngineFile.cs" Link="EmbeddedEngineFile.cs" />
     <Compile Include="..\..\ui\KTGameBoosterUI\UpdateService.cs" Link="UpdateService.cs" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />

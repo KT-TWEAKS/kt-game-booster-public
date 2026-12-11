@@ -354,7 +354,8 @@ namespace KTGameBooster
         internal static void ReplaceApplication(string candidate, string destination, Action launch)
         {
             EnsureApplicationFile(destination);
-            string previous = destination + ".previous-" + Guid.NewGuid().ToString("N");
+            string previous = destination + ".previous";
+            if (File.Exists(previous)) EnsureApplicationFile(previous);
             File.Replace(candidate, destination, previous, true);
             try
             {
@@ -370,7 +371,8 @@ namespace KTGameBooster
                 }
                 throw;
             }
-            TryDeleteFile(previous);
+            // Retain one known prior build for manual recovery; Process.Start
+            // success does not establish that the new UI is healthy.
         }
 
         private static void LogUpdate(string target, string message)
